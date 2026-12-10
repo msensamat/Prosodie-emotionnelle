@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Prosodie">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>Prosodie émotionnelle – version locale</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+:root{--bg:#f7f6f2;--card:#fff;--tx:#1d2330;--mut:#667085;--ac:#2a5bd7;--bd:#d9d9d2;--ko:#c23a3a}
+@media (prefers-color-scheme:dark){:root{--bg:#14171f;--card:#1d222d;--tx:#e8eaf0;--mut:#98a0b3;--ac:#6b93f5;--bd:#333a4a;--ko:#ef7a7a}}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:800px;margin:0 auto;padding:20px 16px 60px}
+h1{font-size:1.4rem;margin:.2em 0}h2{font-size:1.1rem;margin:1.2em 0 .4em}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:18px;margin:14px 0}
+.mut{color:var(--mut);font-size:.9rem}
+button{font:inherit;border:1px solid var(--bd);background:var(--card);color:var(--tx);padding:9px 15px;border-radius:10px;cursor:pointer;margin:2px 0}
+button.p{background:var(--ac);color:#fff;border-color:var(--ac)}button.d{color:var(--ko)}
+button:disabled{opacity:.4;cursor:not-allowed}
+input,select{font:inherit;background:var(--bg);color:var(--tx);border:1px solid var(--bd);border-radius:8px;padding:6px 8px}
+.emo{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:14px 0}
+.emo button{padding:18px 8px;font-size:1.05rem}
+.wrap{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:.9rem}
+th,td{border-bottom:1px solid var(--bd);padding:6px 8px;text-align:center}th:first-child,td:first-child{text-align:left}
+.bar{height:8px;background:var(--bd);border-radius:4px;overflow:hidden}.bar i{display:block;height:100%;background:var(--ac)}
+.big{font-size:1.2rem;text-align:center;padding:20px 0}.hide{display:none}
+html{-webkit-text-size-adjust:100%}
+body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation;overscroll-behavior:none}
+input,select{-webkit-user-select:text;user-select:text}
+main{max-width:1000px;padding-top:calc(20px + env(safe-area-inset-top))}
+button{min-height:44px}
+.emo{grid-template-columns:repeat(3,1fr);gap:14px}
+.emo button{min-height:110px;font-size:1.5rem;border-width:2px}
+.emo button:active{background:var(--ac);color:#fff}
+@media (max-width:700px){.emo{grid-template-columns:repeat(2,1fr)}}
+#play,#replay{min-height:64px;font-size:1.2rem;padding:12px 24px}
+.big{font-size:1.5rem}
+.emo button{border-color:var(--c);background:color-mix(in srgb,var(--c) 16%,var(--card));font-weight:600}
+.emo button:active{background:var(--c);color:#fff}
+.em{font-size:2.8rem;line-height:1.3}
+</style>
+</head>
+<body>
+<main>
+<h1>Reconnaissance de la prosodie émotionnelle</h1>
+<p class="mut">Joie · Tristesse · Colère · Neutre · Peur</p>
+<div id="err" class="card hide" style="border-color:var(--ko)"></div>
+
+<section id="home">
+ <div class="card">
+  <h2 style="margin-top:0">1. Stimuli enregistrés</h2>
+  <p class="mut">Importés une seule fois : ils restent dans ce navigateur. L’émotion et le locuteur sont devinés d’après le nom du fichier ; corrigez-les si besoin (la modification est sauvegardée).</p>
+  <input id="files" type="file" multiple>
+  <div class="wrap"><table id="ftab" class="hide"><thead><tr><th>Utiliser</th><th>Fichier</th><th>Locuteur</th><th>Émotion</th><th></th></tr></thead><tbody></tbody></table></div>
+  <p id="chk" class="mut"></p>
+  <button class="d" id="clrS">Supprimer tous les stimuli</button>
+ </div>
+ <div class="card">
+  <h2 style="margin-top:0">2. Nouveau participant</h2>
+  <label>Code : <input id="pid" placeholder="P01" size="8"></label>
+  <label style="margin-left:12px">Genre du patient : <select id="pgen"><option value="">–</option><option>Femme</option><option>Homme</option><option>Autre</option></select></label>
+  <label style="margin-left:12px">Répétitions par stimulus : <input id="reps" type="number" min="1" max="5" value="1" style="width:60px"></label>
+  <p class="mut" id="passhint"></p>
+  <p><button class="p" id="go" disabled>Démarrer le test</button></p>
+ </div>
+ <div class="card">
+  <h2 style="margin-top:0">3. Données enregistrées</h2>
+  <div id="data"></div>
+ </div>
+<p class="mut" style="text-align:center">Version 7</p>
+</section>
+
+<section id="test" class="hide">
+ <div class="card">
+  <div class="bar"><i id="prog" style="width:0"></i></div>
+  <p class="mut" id="cnt"></p>
+  <div class="big" id="msg"></div>
+  <div style="text-align:center">
+   <button class="p" id="play">▶ Écouter</button>
+   <button id="replay" disabled>↻ Réécouter (1 fois)</button>
+  </div>
+  <p class="mut" style="text-align:center">Quelle émotion exprime la voix ?</p>
+  <div class="emo" id="emo"></div>
+ </div>
+</section>
+
+<section id="res" class="hide"></section>
+</main>
+
+<script>
+const EMOS=["joie","tristesse","colère","neutre","peur"];
+const EMO_UI={joie:["😄","#22a559"],tristesse:["😢","#3b82f6"],"colère":["😡","#ef4444"],neutre:["😐","#8e949f"],peur:["😨","#8b5cf6"]};
+const SPK=[["H1","Homme 1","Homme"],["H2","Homme 2","Homme"],["F1","Femme 1","Femme"],["F2","Femme 2","Femme"]];
+const COLS=["participant","passation","genre_patient","date","essai","fichier","locuteur","genre","emotion_cible","reponse","correct","nb_ecoutes","tps_reponse_ms"];
+const $=id=>document.getElementById(id);
+const cap=s=>s[0].toUpperCase()+s.slice(1);
+let db,stims=[],queue=[],ti=0,rows=[],cur=null,passNum=1;
+
+/* ---------- stockage IndexedDB ---------- */
+const openDB=()=>new Promise((res,rej)=>{const r=indexedDB.open("prosodie",1);
+ r.onupgradeneeded=()=>{r.result.createObjectStore("stimuli",{keyPath:"id"});r.result.createObjectStore("results",{autoIncrement:true});};
+ r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});
+const tx=(st,mode,fn)=>new Promise((res,rej)=>{const t=db.transaction(st,mode);const rq=fn(t.objectStore(st));
+ t.oncomplete=()=>res(rq&&rq.result);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);});
+
+function guessEmo(n){n=n.toLowerCase();
+ if(/joi|hap|joy|plais/.test(n))return"joie";if(/trist|sad/.test(n))return"tristesse";
+ if(/col|ang/.test(n))return"colère";if(/neu/.test(n))return"neutre";
+ if(/peur|fear|fea|scar/.test(n))return"peur";return"";}
+function guessSpk(n){const m=n.toLowerCase().match(/(?:^|[^a-z])(f|h|m)\s*0?([12])(?![0-9])/);
+ return m?(m[1]==="f"?"F":"H")+m[2]:"";}
+
+async function loadStims(){
+ stims=await tx("stimuli","readonly",s=>s.getAll());
+ stims.sort((a,b)=>a.name.localeCompare(b.name));
+ const tb=$("ftab").querySelector("tbody");tb.innerHTML="";
+ stims.forEach((s,i)=>{const tr=document.createElement("tr");
+  tr.innerHTML=`<td><input type="checkbox" data-on="${i}" ${s.on!==false?"checked":""} style="width:26px;height:26px"></td><td>${s.name}</td><td><select data-i="${i}" data-k="spk"><option value="">?</option>${SPK.map(p=>`<option value="${p[0]}" ${s.spk===p[0]?"selected":""}>${p[1]}</option>`).join("")}</select></td><td><select data-i="${i}" data-k="emo"><option value="">?</option>${EMOS.map(x=>`<option ${s.emo===x?"selected":""}>${x}</option>`).join("")}</select></td><td><button class="d" data-del="${i}">✕</button></td>`;
+  tb.appendChild(tr);});
+ $("ftab").classList.toggle("hide",!stims.length);
+ tb.querySelectorAll("select").forEach(sel=>sel.onchange=async()=>{const s=stims[sel.dataset.i];s[sel.dataset.k]=sel.value;await tx("stimuli","readwrite",st=>st.put(s));check();});
+ tb.querySelectorAll("[data-on]").forEach(c=>c.onchange=async()=>{const st=stims[c.dataset.on];st.on=c.checked;await tx("stimuli","readwrite",q=>q.put(st));check();});
+ tb.querySelectorAll("[data-del]").forEach(b=>b.onclick=async()=>{await tx("stimuli","readwrite",st=>st.delete(stims[b.dataset.del].id));loadStims();});
+ check();}
+
+function check(){
+ const act=stims.filter(s=>s.on!==false);
+ const ok=act.length>0&&act.every(s=>s.emo&&s.spk);
+ const keys=new Set(act.map(s=>s.spk+s.emo));
+ $("chk").textContent=!stims.length?"Aucun stimulus enregistré.":ok?`${act.length} stimuli utilisés (${keys.size} combinaisons locuteur × émotion) sur ${stims.length} enregistrés.`:"Complétez le locuteur et l’émotion des fichiers cochés « Utiliser ».";
+ $("go").disabled=!ok;}
+
+function autoSpk(files){
+ const info=files.map(f=>{const m=f.name.match(/^(\d+)(?:[_-]([FfMmHh]))?[_-]/);return m?{id:+m[1],g:/f/i.test(m[2]||"")?"F":"H"}:null;});
+ const ids={H:[],F:[]};
+ info.forEach(i=>{if(i&&!ids[i.g].includes(i.id))ids[i.g].push(i.id);});
+ ids.H.sort((a,b)=>a-b);ids.F.sort((a,b)=>a-b);
+ return files.map((f,k)=>{const i=info[k];if(!i)return guessSpk(f.name);const n=ids[i.g].indexOf(i.id)+1;return n>=1&&n<=2?i.g+n:"";});}
+$("files").onchange=async e=>{
+ const fl=[...e.target.files],sp=autoSpk(fl);
+ $("err").classList.add("hide");
+ try{
+  for(let k=0;k<fl.length;k++){const f=fl[k];
+   $("chk").textContent=`Enregistrement ${k+1} / ${fl.length}…`;
+   const buf=await f.arrayBuffer();
+   const type=f.type||(/\.mp3$/i.test(f.name)?"audio/mpeg":/\.(m4a|mp4)$/i.test(f.name)?"audio/mp4":"audio/wav");
+   await tx("stimuli","readwrite",q=>q.put({id:f.name+"|"+f.size,name:f.name,buf:buf,type:type,emo:guessEmo(f.name),spk:sp[k],on:sp[k]!==""}));}
+ }catch(err){$("err").classList.remove("hide");$("err").textContent="Échec de l’enregistrement : "+(err&&err.message?err.message:err);}
+ e.target.value="";await loadStims();};
+$("clrS").onclick=async()=>{if(confirm("Supprimer tous les stimuli enregistrés ?")){await tx("stimuli","readwrite",s=>s.clear());loadStims();}};
+
+/* ---------- résultats ---------- */
+const allRows=()=>tx("results","readonly",s=>s.getAll());
+async function renderData(){
+ const r=await allRows();const ids=[...new Set(r.map(x=>x.participant))];
+ $("data").innerHTML=`<p>${ids.length} participant(s), ${r.length} réponses enregistrées.</p>
+ ${ids.length?`<div class="wrap"><table><tr><th>Participant</th><th>Passation</th><th>Date</th><th>% correct</th><th>Voix de femmes</th><th>Voix d’hommes</th><th>TR moyen</th><th></th></tr>${ids.map(p=>{
+   const a=r.filter(x=>x.participant===p);
+   const ps=[...new Set(a.map(x=>x.passation||1))].sort((u,v)=>u-v);
+   const pat=(a.find(x=>x.genre_patient)||{}).genre_patient||"genre non précisé";
+   return ps.map((n,i)=>{
+    const q=a.filter(x=>(x.passation||1)===n);
+    const f=q.filter(x=>x.genre==="Femme"),h=q.filter(x=>x.genre==="Homme");
+    return`<tr>${i===0?`<td rowspan="${ps.length}"><b>${p}</b><br><span class="mut">${pat}</span><br><button class="p" data-n="${p}">+ Nouvelle passation</button><br><button data-va="${p}">Tout voir</button> <button class="d" data-x="${p}">Supprimer</button></td>`:""}<td>n°${n}</td><td>${q[0].date.slice(0,10)}</td><td><b>${pc(q)}</b></td><td>${pc(f)}</td><td>${pc(h)}</td><td>${ms(q)}</td><td><button data-v="${p}|${n}">Voir</button></td></tr>`;}).join("");
+  }).join("")}</table></div>
+ <p><button class="p" id="aCsv">⬇ Tout exporter (.csv)</button> <button class="p" id="aXls">⬇ Tout exporter (.xlsx)</button> <button id="aSum">Statistiques du groupe</button> <button class="d" id="aClr">Tout effacer</button></p>`:""}`;
+ if(!ids.length)return;
+ $("aCsv").onclick=()=>dlCsv(r,"prosodie_tous.csv");$("aXls").onclick=()=>dlXls(r,"prosodie_tous.xlsx");
+ $("aSum").onclick=()=>showRes(r,"Groupe ("+ids.length+" participants)");
+ $("aClr").onclick=async()=>{if(confirm("Effacer TOUTES les données des participants ? Pensez à exporter avant.")){await tx("results","readwrite",s=>s.clear());renderData();}};
+ $("data").querySelectorAll("[data-n]").forEach(b=>b.onclick=async()=>{
+  $("pid").value=b.dataset.n;await $("pid").oninput();window.scrollTo({top:0,behavior:"smooth"});
+  if($("go").disabled){alert("Importez d’abord les stimuli (section 1).");return;}
+  if(!$("pgen").value){alert("Indiquez le genre du patient, puis touchez « Démarrer le test ».");return;}
+  $("go").click();});
+ $("data").querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>{const [p,n]=b.dataset.v.split("|");showRes(r.filter(x=>x.participant===p&&(x.passation||1)===+n),p+" - passation "+n);});
+ $("data").querySelectorAll("[data-va]").forEach(b=>b.onclick=()=>showRes(r.filter(x=>x.participant===b.dataset.va),b.dataset.va+" (toutes passations)"));
+ $("data").querySelectorAll("[data-x]").forEach(b=>b.onclick=async()=>{if(!confirm("Supprimer "+b.dataset.x+" ?"))return;
+  await new Promise((res,rej)=>{const t=db.transaction("results","readwrite");t.objectStore("results").openCursor().onsuccess=e=>{const c=e.target.result;if(c){if(c.value.participant===b.dataset.x)c.delete();c.continue();}};t.oncomplete=res;t.onerror=()=>rej(t.error);});
+  renderData();});}
+
+async function dlBlob(name,blob){
+ try{const f=new File([blob],name,{type:blob.type});
+  if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:name});return;}}
+ catch(e){if(e&&e.name==="AbortError")return;}
+ const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();}
+function dlCsv(r,name){const t=[COLS.join(";"),...r.map(x=>COLS.map(c=>x[c]).join(";"))].join("\r\n");dlBlob(name,new Blob(["\ufeff"+t],{type:"text/csv;charset=utf-8"}));}
+function dlXls(r,name){if(!window.XLSX){alert("La bibliothèque .xlsx n’a pas pu se charger (connexion internet requise). Utilisez l’export .csv, qui s’ouvre dans Excel.");return;}
+ const ws=XLSX.utils.aoa_to_sheet([COLS,...r.map(x=>COLS.map(c=>x[c]))]);const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Données");dlBlob(name,new Blob([XLSX.write(wb,{type:"array",bookType:"xlsx"})],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));}
+
+/* ---------- test ---------- */
+$("emo").innerHTML=EMOS.map(e=>`<button data-e="${e}" disabled style="--c:${EMO_UI[e][1]}"><span class="em">${EMO_UI[e][0]}</span><br>${cap(e)}</button>`).join("");
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;};
+const setEmo=on=>document.querySelectorAll("#emo button").forEach(b=>b.disabled=!on);
+
+$("go").onclick=async()=>{
+ const p=$("pid").value.trim();if(!p){alert("Saisissez un code participant.");return;}
+ if(!$("pgen").value){alert("Indiquez le genre du patient.");return;}
+ const ex=(await allRows()).filter(x=>x.participant===p);
+ passNum=ex.length?Math.max(...ex.map(x=>x.passation||1))+1:1;
+ if(ex.length&&!confirm(`Le code ${p} existe déjà. Démarrer la passation n°${passNum} ?`))return;
+ if(passNum>3&&!confirm(`Attention : ce serait la passation n°${passNum} (plus de 3). Continuer ?`))return;
+ const n=Math.max(1,+$("reps").value||1);
+ const items=stims.filter(s=>s.on!==false).map(s=>({...s,url:URL.createObjectURL(s.blob||new Blob([s.buf],{type:s.type}))}));
+ queue=shuffle(Array.from({length:n},()=>items).flat());ti=0;rows=[];
+ $("home").classList.add("hide");$("test").classList.remove("hide");nextTrial();};
+
+function nextTrial(){
+ if(ti>=queue.length)return finish();
+ cur={s:queue[ti],listens:0,tEnd:null,busy:false,audio:new Audio(queue[ti].url)};
+ cur.audio.onended=()=>{cur.tEnd=performance.now();cur.busy=false;setEmo(true);$("replay").disabled=cur.listens>=2;$("msg").textContent="Choisissez une émotion.";};
+ $("cnt").textContent=`Essai ${ti+1} / ${queue.length}`;$("prog").style.width=(ti/queue.length*100)+"%";
+ $("msg").textContent="Appuyez sur « Écouter » quand vous êtes prêt(e).";
+ $("play").disabled=false;$("replay").disabled=true;setEmo(false);}
+function playSound(){
+ cur.listens++;cur.busy=true;cur.tEnd=null;setEmo(false);$("play").disabled=true;$("replay").disabled=true;
+ $("msg").textContent="🔊 Écoute en cours…";cur.audio.currentTime=0;
+ cur.audio.play().catch(()=>{$("msg").textContent="Lecture impossible.";cur.listens--;cur.busy=false;$("play").disabled=false;});}
+$("play").onclick=playSound;
+$("replay").onclick=()=>{if(cur.listens<2&&!cur.busy)playSound();};
+$("emo").onpointerdown=e=>{e.preventDefault();const b=e.target.closest("button");if(!b||b.disabled||cur.tEnd===null)return;
+ const rt=Math.round(performance.now()-cur.tEnd),s=cur.s,sp=SPK.find(p=>p[0]===s.spk);
+ rows.push({participant:$("pid").value.trim(),passation:passNum,genre_patient:$("pgen").value,date:new Date().toISOString().slice(0,19).replace("T"," "),essai:ti+1,fichier:s.name,locuteur:sp[1],genre:sp[2],emotion_cible:s.emo,reponse:b.dataset.e,correct:b.dataset.e===s.emo?1:0,nb_ecoutes:cur.listens,tps_reponse_ms:rt});
+ setEmo(false);$("replay").disabled=true;ti++;nextTrial();};
+
+async function finish(){
+ $("test").classList.add("hide");
+ try{await new Promise((res,rej)=>{const t=db.transaction("results","readwrite");rows.forEach(r=>t.objectStore("results").add(r));t.oncomplete=res;t.onerror=()=>rej(t.error);});}
+ catch(e){alert("Sauvegarde automatique impossible : exportez ce participant immédiatement.");}
+ showRes(rows,rows[0].participant+" - passation "+passNum,true);}
+
+/* ---------- statistiques ---------- */
+const mean=a=>a.reduce((x,y)=>x+y,0)/a.length;
+const pc=a=>a.length?Math.round(100*mean(a.map(r=>r.correct)))+" %":"–";
+const ms=a=>a.length?Math.round(mean(a.map(r=>r.tps_reponse_ms)))+" ms":"–";
+function showRes(r,title,fresh){
+ $("home").classList.add("hide");$("res").classList.remove("hide");
+ const head="<tr><th></th><th>n</th><th>% correct</th><th>TR moyen</th><th>Réécoutes</th></tr>";
+ const grp=(k,v)=>v.map(x=>{const a=r.filter(y=>y[k]===x);return`<tr><td>${x}</td><td>${a.length}</td><td>${pc(a)}</td><td>${ms(a)}</td><td>${a.filter(y=>y.nb_ecoutes===2).length}</td></tr>`}).join("");
+ const cross=["Homme","Femme"].map(g=>`<tr><td>${g}</td>${EMOS.map(e=>{const a=r.filter(y=>y.genre===g&&y.emotion_cible===e);return`<td>${pc(a)}<br><span class="mut">${ms(a)}</span></td>`}).join("")}</tr>`).join("");
+ const conf=EMOS.map(t=>{const a=r.filter(y=>y.emotion_cible===t);return`<tr><td>${cap(t)}</td>${EMOS.map(x=>{const n=a.filter(y=>y.reponse===x).length;return`<td${x===t?' style="font-weight:700"':""}>${n||"·"}</td>`}).join("")}</tr>`}).join("");
+ const psl=[...new Set(r.map(y=>y.passation||1))].sort((u,v)=>u-v);
+ const passTbl=psl.length>1?`<h2>Par passation</h2><div class="wrap"><table>${head}${psl.map(n=>{const a=r.filter(y=>(y.passation||1)===n);return`<tr><td>Passation ${n}</td><td>${a.length}</td><td>${pc(a)}</td><td>${ms(a)}</td><td>${a.filter(y=>y.nb_ecoutes===2).length}</td></tr>`}).join("")}</table></div>`:"";
+ const pgx=[...new Set(r.map(y=>y.genre_patient||"Non précisé"))];
+ const cg=(a,x)=>{const b=a.filter(y=>y.genre===x);return b.length?`<b>${pc(b)}</b><br><span class="mut">${ms(b)} · n=${b.length}</span>`:"–";};
+ const congr=`<h2>Genre du patient × genre du locuteur</h2><p class="mut">% de bonnes réponses selon le genre de la voix entendue.</p><div class="wrap"><table><tr><th>Patient</th><th>Voix de femmes</th><th>Voix d’hommes</th></tr>${pgx.map(g=>{const a=r.filter(y=>(y.genre_patient||"Non précisé")===g);return`<tr><td>${g}</td><td>${cg(a,"Femme")}</td><td>${cg(a,"Homme")}</td></tr>`}).join("")}</table></div>`;
+ const pgl=[...new Set(r.map(y=>y.genre_patient||"Non précisé"))];
+ const patTbl=pgl.length>1?`<h2>Par genre du patient</h2><div class="wrap"><table>${head}${pgl.map(g=>{const a=r.filter(y=>(y.genre_patient||"Non précisé")===g);return`<tr><td>${g}</td><td>${a.length}</td><td>${pc(a)}</td><td>${ms(a)}</td><td>${a.filter(y=>y.nb_ecoutes===2).length}</td></tr>`}).join("")}</table></div>`:"";
+ $("res").innerHTML=`<div class="card"><h2 style="margin-top:0">Résultats — ${title}</h2>
+ ${fresh?'<p class="mut">✔ Données sauvegardées dans ce navigateur.</p>':""}
+ <p>Score global : <b>${pc(r)}</b> · TR moyen : <b>${ms(r)}</b> · réécoutes : <b>${r.filter(y=>y.nb_ecoutes===2).length}</b> / ${r.length}</p>
+ ${congr}${passTbl}${patTbl}<h2>Par émotion</h2><div class="wrap"><table>${head}${grp("emotion_cible",EMOS)}</table></div>
+ <h2>Par genre du locuteur</h2><div class="wrap"><table>${head}${grp("genre",["Homme","Femme"])}</table></div>
+ <h2>Par locuteur</h2><div class="wrap"><table>${head}${grp("locuteur",SPK.map(p=>p[1]))}</table></div>
+ <h2>Genre × émotion (% correct, TR)</h2><div class="wrap"><table><tr><th></th>${EMOS.map(e=>`<th>${cap(e)}</th>`).join("")}</tr>${cross}</table></div>
+ <h2>Matrice de confusion</h2><p class="mut">Lignes : émotion jouée. Colonnes : réponse.</p>
+ <div class="wrap"><table><tr><th></th>${EMOS.map(e=>`<th>${cap(e)}</th>`).join("")}</tr>${conf}</table></div>
+ <p><button class="p" id="rCsv">⬇ .csv</button> <button class="p" id="rXls">⬇ .xlsx</button> <button id="back">← Retour à l’accueil</button></p></div>`;
+ $("rCsv").onclick=()=>dlCsv(r,"prosodie_"+title.replace(/\W+/g,"_")+".csv");
+ $("rXls").onclick=()=>dlXls(r,"prosodie_"+title.replace(/\W+/g,"_")+".xlsx");
+ $("back").onclick=()=>{$("res").classList.add("hide");$("home").classList.remove("hide");$("pid").value="";$("passhint").textContent="";$("pgen").value="";renderData();};}
+
+/* ---------- démarrage ---------- */
+(async()=>{try{db=await openDB();await loadStims();await renderData();
+ if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();}
+catch(e){$("err").classList.remove("hide");$("err").textContent="Le stockage du navigateur n’est pas disponible (navigation privée ?). Ouvrez cette page dans une fenêtre normale de Chrome, Edge ou Firefox.";}})();
+$("pid").oninput=async()=>{const p=$("pid").value.trim();
+ if(!db||!p){$("passhint").textContent="";return;}
+ const ex=(await allRows()).filter(x=>x.participant===p);
+ if(ex.length){const g=ex.find(x=>x.genre_patient);if(g)$("pgen").value=g.genre_patient;}
+ $("passhint").textContent=ex.length?`Code déjà enregistré : ce sera la passation n°${Math.max(...ex.map(x=>x.passation||1))+1}.`:"Nouveau participant : passation n°1.";};
+if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+</script>
+</body>
+</html>
